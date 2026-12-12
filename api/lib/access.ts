@@ -1,6 +1,6 @@
 import { ForbiddenError, NotFoundError, type Context } from '@sbwp/runtime';
 import { canSee, collections, type EventDoc, type EventsUser } from './model';
-import { eventView, rsvpsFor, rsvpView, type EventDetail } from './views';
+import { awaitingReply, eventView, guestView, rsvpsFor, rsvpView, type EventDetail } from './views';
 
 /** Loads an event the user can see. Events they can't see are a 404, so their existence never leaks. */
 export const findVisible = async (
@@ -24,7 +24,10 @@ export const findHosted = async (ctx: Context, id: string, user: EventsUser): Pr
     return event;
 };
 
-/** The full view of one event: counts, the viewer's RSVP, and every RSVP for hosts. */
+/**
+ * The full view of one event: counts, the viewer's RSVP, the guest list, and every RSVP with
+ * emails and notes for hosts.
+ */
 export const eventDetail = async (
     ctx: Context,
     event: EventDoc,
@@ -35,8 +38,12 @@ export const eventDetail = async (
         .sort({ updatedAt: 1 })
         .toArray();
     const mine = rsvps.find((r) => r.userId === user.id);
+    const known = rsvpsFor(event, user, rsvps);
+    const awaiting = awaitingReply(event, user, known);
     return {
         ...eventView(event, user, rsvps, mine),
-        ...(user.has('events:host') ? { rsvps: rsvpsFor(event, user, rsvps).map(rsvpView) } : {})
+        guests: known.map(guestView),
+        ...(awaiting === undefined ? {} : { awaitingReply: awaiting }),
+        ...(user.has('events:host') ? { rsvps: known.map(rsvpView) } : {})
     };
 };

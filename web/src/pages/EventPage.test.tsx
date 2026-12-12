@@ -27,6 +27,8 @@ describe('EventPage', () => {
         expect(screen.getByText(/Hosted by Alice · 2 going · 1 maybe · 0 not going/)).toBeTruthy();
         expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
         expect(screen.queryByText('RSVPs')).toBeNull();
+        expect(screen.getByRole('heading', { name: 'Guest list' })).toBeTruthy();
+        expect(screen.getByText('Nobody has answered yet.')).toBeTruthy();
 
         await userEvent.type(screen.getByLabelText('Note (optional)'), 'On my way');
         await userEvent.click(screen.getByRole('button', { name: 'Going' }));
@@ -35,6 +37,37 @@ describe('EventPage', () => {
         expect(screen.getByRole('button', { name: 'Going' }).getAttribute('aria-pressed')).toBe(
             'true'
         );
+    });
+
+    it('shows a guest who else is invited and how they answered', async () => {
+        renderPage(<EventPage id="e1" />, {
+            user: BOB,
+            fakes: {
+                'GET /events/:id': () =>
+                    detail({
+                        visibility: 'private',
+                        guests: [
+                            { name: 'Alice', response: 'going' },
+                            { name: null, response: 'maybe' }
+                        ],
+                        awaitingReply: 2
+                    })
+            }
+        });
+        expect(await screen.findByRole('heading', { name: 'Guest list' })).toBeTruthy();
+        expect(screen.getByRole('cell', { name: 'Alice' })).toBeTruthy();
+        expect(screen.getByRole('cell', { name: 'Unnamed guest' })).toBeTruthy();
+        expect(screen.getByRole('cell', { name: 'Maybe' })).toBeTruthy();
+        expect(screen.queryByRole('columnheader', { name: 'Note' })).toBeNull();
+        expect(screen.getByText('2 invited guests haven’t answered yet.')).toBeTruthy();
+    });
+
+    it('counts a single invitee who hasn’t answered', async () => {
+        renderPage(<EventPage id="e1" />, {
+            user: BOB,
+            fakes: { 'GET /events/:id': () => detail({ awaitingReply: 1 }) }
+        });
+        expect(await screen.findByText('1 invited guest hasn’t answered yet.')).toBeTruthy();
     });
 
     it('shows an RSVP error', async () => {

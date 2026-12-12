@@ -62,5 +62,6 @@ export const summary = (overrides: Partial<EventSummary> = {}): EventSummary => 
 
 export const detail = (overrides: Partial<EventDetail> = {}): EventDetail => ({
     ...summary(),
+    guests: [],
     ...overrides
 });

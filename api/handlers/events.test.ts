@@ -219,7 +219,7 @@ describe('RSVPs', () => {
         });
     });
 
-    it('shows every RSVP to hosts, and only counts to guests', async () => {
+    it('shows every RSVP with emails and notes to hosts', async () => {
         const event = await create();
         await rsvp(event.id, bob, { response: 'going', note: 'Yay' });
         await rsvp(event.id, carol, { response: 'no' });
@@ -227,9 +227,38 @@ describe('RSVPs', () => {
             { name: 'Bob', email: 'bob@test', response: 'going', note: 'Yay' },
             { name: null, email: 'carol@test', response: 'no', note: '' }
         ]);
-        const guestView = (await get(event.id, bob)).body;
+    });
+
+    it('shows guests the guest list, without emails or notes', async () => {
+        const event = await create();
+        expect((await get(event.id, bob)).body.guests).toEqual([]);
+        await rsvp(event.id, bob, { response: 'going', note: 'Yay' });
+        await rsvp(event.id, carol, { response: 'no' });
+        const guestView = (await get(event.id, carol)).body;
         expect(guestView).not.toHaveProperty('rsvps');
+        expect(guestView).not.toHaveProperty('awaitingReply');
         expect(guestView.counts).toEqual({ going: 1, maybe: 0, no: 1 });
+        expect(guestView.guests).toEqual([
+            { name: 'Bob', response: 'going' },
+            { name: null, response: 'no' }
+        ]);
+    });
+
+    it('tells a private event’s guests how many invitees haven’t answered', async () => {
+        const event = await create({
+            visibility: 'private',
+            invitees: ['bob@test', 'carol@test', 'erin@test']
+        });
+        expect((await get(event.id, bob)).body.awaitingReply).toBe(3);
+        await rsvp(event.id, bob, { response: 'maybe' });
+        // The host isn't on the invite list, so their own RSVP doesn't change the count.
+        await rsvp(event.id, alice, { response: 'going' });
+        const carols = (await get(event.id, carol)).body;
+        expect(carols.awaitingReply).toBe(2);
+        expect(carols.guests).toEqual([
+            { name: 'Bob', response: 'maybe' },
+            { name: 'Alice', response: 'going' }
+        ]);
     });
 
     it('rejects bad responses', async () => {
@@ -362,11 +391,16 @@ describe('surprise parties', () => {
             myRsvp: null
         };
         // Exact matches, so any field added later has to be thought about for guests of honor.
-        expect(await get(event.id, bob)).toEqual({ status: 200, body: expected });
+        // Carol's RSVP to the real party stays off their guest list.
+        expect(await get(event.id, bob)).toEqual({
+            status: 200,
+            body: { ...expected, guests: [] }
+        });
         expect((await list(bob)).body).toEqual([expected]);
         const mine = await rsvp(event.id, bob, { response: 'maybe' });
         expect(mine.body).toEqual({
             ...expected,
+            guests: [{ name: 'Bob', response: 'maybe' }],
             counts: { going: 0, maybe: 1, no: 0 },
             myRsvp: { response: 'maybe', note: '' }
         });
@@ -383,8 +417,13 @@ describe('surprise parties', () => {
 
     it('shows the cover on a private event even to people it’s for who aren’t invited', async () => {
         const event = await create({ ...party, visibility: 'private', invitees: ['carol@test'] });
-        expect((await get(event.id, bob)).body.title).toBe('Quiet dinner');
-        expect((await get(event.id, carol)).body.title).toBe('Bob’s surprise party');
+        const bobs = (await get(event.id, bob)).body;
+        expect(bobs.title).toBe('Quiet dinner');
+        // The cover passes for a public event, so nothing hints at an invite list.
+        expect(bobs).not.toHaveProperty('awaitingReply');
+        const carols = (await get(event.id, carol)).body;
+        expect(carols.title).toBe('Bob’s surprise party');
+        expect(carols.awaitingReply).toBe(1);
         expect((await get(event.id, dave)).status).toBe(404);
         expect((await list(dave)).body).toEqual([]);
         expect((await list(bob)).body.map((e: { title: string }) => e.title)).toEqual([
@@ -450,6 +489,8 @@ describe('surprise parties', () => {
         const daves = (await get(event.id, dave)).body;
         expect(daves.counts).toEqual({ going: 1, maybe: 0, no: 0 });
         expect(daves.rsvps.map((r: { email: string }) => r.email)).toEqual(['bob@test']);
+        expect(daves.guests).toEqual([{ name: 'Bob', response: 'going' }]);
+        expect(daves).not.toHaveProperty('awaitingReply');
         expect((await list(dave)).body[0].counts).toEqual({ going: 1, maybe: 0, no: 0 });
         const hosts = (await get(event.id, alice)).body;
         expect(hosts.counts).toEqual({ going: 2, maybe: 1, no: 0 });
@@ -527,6 +568,10 @@ describe('uninvited guests', () => {
             'alice@test'
         ]);
         expect((await list(carol)).body[0].counts).toEqual({ going: 1, maybe: 1, no: 0 });
+        expect((await get(event.id, carol)).body.guests).toEqual([
+            { name: null, response: 'maybe' },
+            { name: 'Alice', response: 'going' }
+        ]);
 
         // Invited again, their RSVP counts again.
         const back = await update(event.id, {
