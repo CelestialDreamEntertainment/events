@@ -96,7 +96,30 @@ const Rsvps = ({ rsvps }: { rsvps: NonNullable<EventDetail['rsvps']> }) =>
         </Table>
     );
 
-/** One event: its details, the viewer's RSVP, and for hosts everyone's RSVPs. */
+/** Who's answered, without emails or notes, for guests deciding whether to come. */
+const Guests = ({ guests }: { guests: EventDetail['guests'] }) =>
+    guests.length === 0 ? (
+        <Text c="dimmed">Nobody has answered yet.</Text>
+    ) : (
+        <Table>
+            <Table.Thead>
+                <Table.Tr>
+                    <Table.Th>Guest</Table.Th>
+                    <Table.Th>Response</Table.Th>
+                </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+                {guests.map((guest, i) => (
+                    <Table.Tr key={i}>
+                        <Table.Td>{guest.name ?? 'Unnamed guest'}</Table.Td>
+                        <Table.Td>{RESPONSE_LABELS[guest.response]}</Table.Td>
+                    </Table.Tr>
+                ))}
+            </Table.Tbody>
+        </Table>
+    );
+
+/** One event: its details, the viewer's RSVP, and who else is coming. */
 export const EventPage = ({ id }: { id: string }) => {
     const api = useApi();
     const { state, set } = useLoad(() => api.get('/events/:id', { params: { id } }), id);
@@ -190,14 +213,19 @@ export const EventPage = ({ id }: { id: string }) => {
             ) : (
                 <Rsvp event={event} onChange={set} />
             )}
-            {event.rsvps ? (
-                <Stack gap="xs">
-                    <Title order={2} size="h4">
-                        RSVPs
-                    </Title>
-                    <Rsvps rsvps={event.rsvps} />
-                </Stack>
-            ) : null}
+            <Stack gap="xs">
+                <Title order={2} size="h4">
+                    {event.rsvps ? 'RSVPs' : 'Guest list'}
+                </Title>
+                {event.rsvps ? <Rsvps rsvps={event.rsvps} /> : <Guests guests={event.guests} />}
+                {event.awaitingReply ? (
+                    <Text size="sm" c="dimmed">
+                        {event.awaitingReply === 1
+                            ? '1 invited guest hasn’t answered yet.'
+                            : `${event.awaitingReply} invited guests haven’t answered yet.`}
+                    </Text>
+                ) : null}
+            </Stack>
             {event.invitees && event.visibility === 'private' ? (
                 <Text size="sm" c="dimmed">
                     Invited: {event.invitees.length > 0 ? event.invitees.join(', ') : 'nobody yet'}

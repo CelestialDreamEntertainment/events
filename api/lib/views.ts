@@ -41,8 +41,21 @@ export type EventView = {
 
 export type RsvpView = { name: string | null; email: string; response: RsvpResponse; note: string };
 
+/** One line of the guest list: who answered and how, without their email or note. */
+export type GuestView = { name: string | null; response: RsvpResponse };
+
 export type EventDetail = EventView & {
-    /** Every RSVP, for viewers with `events:host`. Guests only see the counts and their own. */
+    /**
+     * Who's answered, for everyone who can see the event, since anyone who can RSVP may want to
+     * know who else is going first.
+     */
+    guests: GuestView[];
+    /**
+     * How many people on a private event's invite list haven't answered yet. Left out of public
+     * events, where every guest is invited, and for the people a surprise is for.
+     */
+    awaitingReply?: number;
+    /** Every RSVP with emails and notes, for viewers with `events:host`. */
     rsvps?: RsvpView[];
 };
 
@@ -129,6 +142,24 @@ export const eventView = (
               }
             : {})
     };
+};
+
+export const guestView = (rsvp: RsvpDoc): GuestView => ({
+    name: rsvp.name,
+    response: rsvp.response
+});
+
+/** How many of a private event's invitees haven't answered, or nothing when that's not shown. */
+export const awaitingReply = (
+    event: EventDoc,
+    user: EventsUser,
+    rsvps: readonly RsvpDoc[]
+): number | undefined => {
+    if (event.visibility !== 'private' || isSurprised(event, user)) {
+        return undefined;
+    }
+    const answered = new Set(rsvps.map((rsvp) => rsvp.email.toLowerCase()));
+    return event.invitees.filter((email) => !answered.has(email)).length;
 };
 
 export const rsvpView = (rsvp: RsvpDoc): RsvpView => ({

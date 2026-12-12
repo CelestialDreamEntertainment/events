@@ -24,8 +24,8 @@ Scheduling for events I host with friends, part of the apps suite. Invited frien
 
 ## How events work
 - **Visibility:** a public event shows on the calendar for every `events:guest`. A private event shows only to its host and to the emails on its invite list, matched against the signed-in user's email. Anyone else gets a 404 for it, so private events don't leak by id.
-- **Hosting:** users with `events:host` create events. Only an event's own host edits or cancels it and sees its invite list. Cancelling keeps the event, marked cancelled, and stops new RSVPs.
-- **RSVPs:** going, maybe or not going, with an optional note. Guests see the counts and their own RSVP. Users with `events:host` also see everyone's RSVPs on events they can see.
+- **Hosting:** users with `events:host` create events. Only an event's own host edits or cancels it and sees its invite list by email. Cancelling keeps the event, marked cancelled, and stops new RSVPs.
+- **RSVPs:** going, maybe or not going, with an optional note. Anyone who can see an event, and so RSVP to it, sees its guest list: each answer by name and response, without emails or notes, plus how many people on a private event's invite list haven't answered yet. Users with `events:host` also see everyone's emails and notes on events they can see.
 - **Uninvited guests:** if a guest loses access (removed from the invite list, or a public event goes private), their RSVP stops counting and drops off the host's list. It stays stored, so it comes back if they're invited again.
 - **Surprise parties:** a host can make any event a surprise for one or more people (by sign-in email), with a cover story: its own title, times, time zone, location and details. Those people see only the cover story, shown as a public event, even on a private event they aren't invited to, and their counts only include each other's RSVPs. Everyone else sees the real event, plus who it's for (by name) and the cover story, so nobody spoils it. Only the host sees the emails. A host can't make a surprise for themselves.
 - **Times:** stored as instants plus the event's IANA time zone, and shown in that zone.
